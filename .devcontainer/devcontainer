@@ -1,0 +1,79 @@
+// Definition of the dev-base image.
+// GitHub Actions builds this into ghcr.io/tjwhitelock/dev-base, tests it, then publishes it.
+// Everything below is baked into the image, so projects only need: "image": "ghcr.io/tjwhitelock/dev-base:1"
+{
+  "name": "dev-base",
+
+  "build": { "dockerfile": "Dockerfile" },
+
+  // Official Microsoft features only. Third-party features are themselves a supply-chain risk.
+  // Each feature's optional extras are switched off: they install their newest versions
+  // at build time, skipping the 7-day cooldown.
+  "features": {
+    // pnpm not needed (npm is used), so don't install it.
+    "ghcr.io/devcontainers/features/node:2": { "version": "lts", "pnpmVersion": "none" },
+    // Ubuntu's own Python 3: patched by Ubuntu security updates, no compiling from source.
+    // installTools=false skips 12 extra PyPI tools. Projects add what they need with `uv add --dev`.
+    "ghcr.io/devcontainers/features/python:1": { "version": "os-provided", "installTools": false },
+    // installGoTools=false skips ~8 extra tools, including golangci-lint fetched by piping a
+    // remote script into a shell. The Go extension offers to install gopls when you need it.
+    "ghcr.io/devcontainers/features/go:1": { "version": "latest", "installGoTools": false },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    // Our own feature (in ./hardening): installs uv with the 7-day cooldown, plus the
+    // verify-sandbox self-check. Runs after Node and Python.
+    "./hardening": {}
+    // Deliberately NOT included: docker-in-docker / docker-outside-of-docker.
+    // Access to a Docker socket is effectively root on the machine running it.
+  },
+
+  // Work as a normal user, never root.
+  "remoteUser": "vscode",
+
+  // Block privilege escalation, so a malicious install script cannot sudo to root.
+  // (Dropping all capabilities was tried and removed: Codespaces needs them to finish setup.)
+  "securityOpt": ["no-new-privileges:true"],
+
+  // Supply-chain defaults applied to every terminal and every install in the container.
+  "containerEnv": {
+    // npm: don't run package install scripts (the main way malicious packages execute).
+    "npm_config_ignore_scripts": "true",
+    // npm 11.10+: refuse versions published in the last 7 days (most malicious versions are caught and pulled within that time).
+    "npm_config_min_release_age": "7",
+    "npm_config_save_exact": "true",
+    "npm_config_fund": "false",
+    // Python: no installing into the system interpreter by accident.
+    "PIP_REQUIRE_VIRTUALENV": "true",
+    // uv 0.9.17+: same 7-day cooldown for PyPI.
+    "UV_EXCLUDE_NEWER": "7 days",
+    // Go: never silently change go.mod, always verify checksums, never auto-download toolchains.
+    "GOFLAGS": "-mod=readonly",
+    "GOTOOLCHAIN": "local",
+    "GOSUMDB": "sum.golang.org"
+  },
+
+  // Stay inside the Codespaces free quota (120 core-hours = about 60 hours on 2 cores).
+  "hostRequirements": { "cpus": 2 },
+
+  // Every new codespace runs the self-check once it's created.
+  "postCreateCommand": "verify-sandbox",
+
+  "customizations": {
+    "vscode": {
+      // Keep the extension list short and from verified publishers. Extensions run code with
+      // your permissions inside the container, so every extra one adds risk.
+      "extensions": [
+        "ms-python.python",
+        "golang.go",
+        "dbaeumer.vscode-eslint",
+        "github.vscode-github-actions"
+      ],
+      "settings": {
+        // Never auto-run tasks.json when a folder opens (a known way to plant code in a repo).
+        "task.allowAutomaticTasks": "off",
+        "security.workspace.trust.enabled": true,
+        "extensions.autoUpdate": false,
+        "git.confirmSync": true
+      }
+    }
+  }
+}
