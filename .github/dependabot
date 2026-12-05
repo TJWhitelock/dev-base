@@ -1,0 +1,15 @@
+# Keeps the image's building blocks up to date via pull requests.
+# Each PR triggers the build pipeline, which tests the change before you merge.
+version: 2
+updates:
+  # Dev container features (node, python, go, github-cli)
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule: { interval: "weekly" }
+    cooldown: { default-days: 7 }
+
+  # Pinned GitHub Actions SHAs in .github/workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule: { interval: "weekly" }
+    cooldown: { default-days: 7 }
