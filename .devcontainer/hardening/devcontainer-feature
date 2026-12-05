@@ -1,0 +1,17 @@
+{
+  "id": "hardening",
+  "version": "1.0.0",
+  "name": "Supply-chain hardening",
+  "description": "Installs uv (respecting a release cooldown) and the verify-sandbox self-check.",
+  "options": {
+    "cooldownDays": {
+      "type": "string",
+      "default": "7",
+      "description": "Only install tool releases at least this many days old."
+    }
+  },
+  "installsAfter": [
+    "ghcr.io/devcontainers/features/node",
+    "ghcr.io/devcontainers/features/python"
+  ]
+}
