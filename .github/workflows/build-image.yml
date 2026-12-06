@@ -6,7 +6,8 @@ on:
     branches: [main]
   # Test (but don't publish) proposed changes, including Dependabot PRs
   pull_request:
-  # Weekly fresh build to pick up security patches (Mondays 05:23 UTC)
+  # Weekly fresh build (Mondays 05:23 UTC): refreshes the features (Node, Python, Go, GitHub CLI). The base image is
+  # pinned, so its Ubuntu security patches arrive through Dependabot's pull requests instead.
   schedule:
     - cron: "23 5 * * 1"
   # Manual "Run workflow" button
@@ -18,7 +19,8 @@ permissions:
 
 concurrency:
   group: build-image-${{ github.ref }}
-  cancel-in-progress: true
+  # Only proposed changes are cancelled by a newer run: a build on main finishes, so a pushed image always gets signed.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -27,6 +29,8 @@ jobs:
     permissions:
       contents: read
       packages: write # publish to GitHub Container Registry
+      id-token: write # sign the image's provenance (keyless, via GitHub's OpenID Connect)
+      attestations: write # store that signed provenance
     steps:
       # Third-party actions are pinned to full commit SHAs (Dependabot keeps them updated).
       - name: Check out
@@ -42,23 +46,55 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A build must start from the pinned base image and the locked features, never from whatever is newest.
+      - name: Check the base image and the features are pinned
+        run: |
+          grep -Eq '^FROM mcr\.microsoft\.com/devcontainers/base:noble@sha256:[0-9a-f]{64}$' .devcontainer/Dockerfile \
+            || { echo "The Dockerfile must pin the base image by digest (FROM ...:noble@sha256:...)." >&2; exit 1; }
+          test -f .devcontainer/devcontainer-lock.json \
+            || { echo "The feature lockfile .devcontainer/devcontainer-lock.json is missing." >&2; exit 1; }
+
       - name: Work out date tag
         id: date
         run: echo "tag=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
-      # Builds the image from scratch (no cache, so weekly builds get fresh patches),
-      # starts it, runs the strict self-check inside it, and only publishes if that passes.
-      - name: Build, test and publish
+      # Builds the image from scratch (no cache), starts it and runs the strict self-check inside it. Publishing is done
+      # by the steps after it, in an order that means tag "1" never points at an unsigned image.
+      - name: Build and test
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
         with:
           imageName: ghcr.io/tjwhitelock/dev-base
           # "1" = what projects use; "1-YYYYMMDD" = a fixed copy of each build for rollback
           imageTag: 1,1-${{ steps.date.outputs.tag }}
           noCache: true
-          runCmd: verify-sandbox --strict
-          push: filter
-          refFilterForPush: refs/heads/main
-          eventFilterForPush: |
-            push
-            schedule
-            workflow_dispatch
+          # The strict self-check, plus the Node major version the image promises (devcontainer.json).
+          runCmd: |
+            set -e
+            verify-sandbox --strict
+            node -e "process.exit(process.versions.node.split('.')[0] === '26' ? 0 : 1)" || { echo "Expected Node 26, got $(node -v)." >&2; exit 1; }
+          push: never
+
+      # Publish only from main (push, the weekly build or the button): first the dated tag, then the signed provenance
+      # for exactly that image, and only then move tag "1" to it. Anyone can check an image came from this workflow:
+      # `gh attestation verify oci://ghcr.io/tjwhitelock/dev-base:1 --repo TJWhitelock/dev-base`.
+      - name: Publish the tested image under its dated tag
+        id: publish
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          TAG: 1-${{ steps.date.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker push "ghcr.io/tjwhitelock/dev-base:$TAG"
+          digest=$(docker buildx imagetools inspect "ghcr.io/tjwhitelock/dev-base:$TAG" --format '{{json .Manifest}}' | jq -r .digest)
+          case "$digest" in sha256:*) echo "digest=$digest" >> "$GITHUB_OUTPUT" ;; *) echo "No digest found" >&2; exit 1 ;; esac
+      - name: Sign the image's provenance
+        if: steps.publish.outcome == 'success'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/tjwhitelock/dev-base
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      - name: Move tag "1" to the signed image
+        if: steps.publish.outcome == 'success'
+        run: docker push ghcr.io/tjwhitelock/dev-base:1

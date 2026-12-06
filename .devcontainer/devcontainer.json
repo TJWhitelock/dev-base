@@ -11,7 +11,9 @@
   // at build time, skipping the 7-day cooldown.
   "features": {
     // pnpm not needed (npm is used), so don't install it.
-    "ghcr.io/devcontainers/features/node:2": { "version": "lts", "pnpmVersion": "none" },
+    // Node 26 (the current LTS), pinned to its major version so a move to the next one is a reviewed pull request,
+    // not something that happens by itself when "lts" moves on.
+    "ghcr.io/devcontainers/features/node:2": { "version": "26", "pnpmVersion": "none" },
     // Ubuntu's own Python 3: patched by Ubuntu security updates, no compiling from source.
     // installTools=false skips 12 extra PyPI tools. Projects add what they need with `uv add --dev`.
     "ghcr.io/devcontainers/features/python:1": { "version": "os-provided", "installTools": false },
