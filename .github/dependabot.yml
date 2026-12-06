@@ -8,6 +8,14 @@ updates:
     schedule: { interval: "weekly" }
     cooldown: { default-days: 7 }
 
+  # The base image, pinned by digest in .devcontainer/Dockerfile: this is how Ubuntu security patches now arrive.
+  # Microsoft republishes its tag often, so a build must be 3 days old (not 7, which a frequently republished tag might
+  # never reach), checked daily so it is proposed as soon as it has been out that long.
+  - package-ecosystem: "docker"
+    directory: "/.devcontainer"
+    schedule: { interval: "daily" }
+    cooldown: { default-days: 3 }
+
   # Pinned GitHub Actions SHAs in .github/workflows
   - package-ecosystem: "github-actions"
     directory: "/"

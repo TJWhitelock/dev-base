@@ -10,7 +10,7 @@ Projects use it with a single line in their `.devcontainer/devcontainer.json` (s
 
 ## What's in the image
 
-**Tools:** Node.js (LTS) with npm, Python 3 (Ubuntu's own) with `uv`, Go, GitHub CLI. Deliberately minimal: extra tools are added per project, so they go through the cooldown.
+**Tools:** Node.js 26 (the current LTS) with npm, Python 3 (Ubuntu's own) with `uv`, Go, GitHub CLI. Deliberately minimal: extra tools are added per project, so they go through the cooldown.
 
 **Protections:**
 | Protection | What it stops |
