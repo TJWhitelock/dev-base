@@ -1,0 +1,78 @@
+# Accepted vulnerability findings: the only Grype settings the scans use (the workflows point Grype at this file and
+# nothing else). Every entry needs a reason and stays only until its expiry date; after that the build fails until
+# someone looks again. Keep this list short.
+#
+# expires: 2027-01-31
+#
+# npm's own bundled copy of tar (7.5.22). These advisories (published 1-2 Dec 2026) are fixed only in tar 8.0.x, and
+# no npm release ships it yet, so there is nothing to upgrade to. The risk is npm unpacking a malicious package;
+# in this image install scripts are off, new versions wait 7 days and everything runs in a throwaway container.
+# Each rule matches only this package, this version and npm's own copy: a project's own tar, a different version or
+# a new advisory still fails the scan. Remove these once npm ships tar 8.
+ignore:
+  - vulnerability: GHSA-mpg7-vg3p-wc3m
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-jmj2-9c5q-vw73
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-3wwj-8j6r-q339
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-4pf9-5fpx-xmr6
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-gvrf-jx37-rjv5
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-hqgx-p3r3-2cfg
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-6wwr-g865-f46r
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-mhqm-9wj8-w7r4
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-ph3c-p786-j4rp
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-7c32-79xj-j3jp
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-72fp-85cc-g945
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-rgjp-p5j7-w36x
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-343g-5v7x-x325
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-5qxq-cgm8-6j7r
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-xm6h-2993-3ch9
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-9239-v992-p74f
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-wpwg-r92p-fjjh
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-qv2w-fc3h-pm27
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-25mm-r35j-6hgm
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-9hmx-4f52-v64x
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-98v3-7xjr-fg83
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
+  - vulnerability: GHSA-ffhw-4r4q-5cwv
+    reason: "npm's own bundled tar; fixed only in tar 8.0.x, which npm does not ship yet (accepted until 2027-01-31)"
+    package: {name: tar, version: 7.5.22, type: npm, location: "**/node_modules/npm/node_modules/tar/**"}
