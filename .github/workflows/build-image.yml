@@ -30,7 +30,25 @@ jobs:
       contents: read
       packages: write # publish to GitHub Container Registry
       id-token: write # sign the image's provenance (keyless, via GitHub's OpenID Connect)
-      attestations: write # store that signed provenance
+      attestations: write # store that signed provenance (and the signed SBOM)
+      security-events: write # upload the vulnerability scan to code scanning (Security > Code scanning)
+    env:
+      # Grype's vulnerability database is not pinned, on purpose: a pinned database would never learn about new
+      # vulnerabilities. Each run downloads it fresh from Anchore's own server: first a small listing (latest.json,
+      # over HTTPS), then the database archive it names, which Grype checks against the SHA-256 in that listing before
+      # using it, and again by hash each time it opens it. The database itself is not signed, so HTTPS to Anchore is
+      # the trust anchor (as it is for Grype's own download, which is also checked against a pinned SHA-256).
+      # These settings fix the server (and the step "Use only the reviewed Grype settings" stops any other file in
+      # the repo overriding them) and make the scan fail, rather than pass, when the database can't be checked for
+      # updates or is more than 5 days old.
+      GRYPE_DB_UPDATE_URL: https://grype.anchore.io/databases
+      GRYPE_DB_AUTO_UPDATE: "true"
+      GRYPE_DB_REQUIRE_UPDATE_CHECK: "true"
+      GRYPE_DB_VALIDATE_BY_HASH_ON_START: "true"
+      GRYPE_DB_VALIDATE_AGE: "true"
+      GRYPE_DB_MAX_ALLOWED_BUILT_AGE: 120h
+      GRYPE_CHECK_FOR_APP_UPDATE: "false"
+      SYFT_CHECK_FOR_APP_UPDATE: "false"
     steps:
       # Third-party actions are pinned to full commit SHAs (Dependabot keeps them updated).
       - name: Check out
@@ -74,12 +92,60 @@ jobs:
             node -e "process.exit(process.versions.node.split('.')[0] === '26' ? 0 : 1)" || { echo "Expected Node 26, got $(node -v)." >&2; exit 1; }
           push: never
 
-      # Publish only from main (push, the weekly build or the button): first the dated tag, then the signed provenance
-      # for exactly that image, and only then move tag "1" to it. Anyone can check an image came from this workflow:
+      # Vulnerability scan of the image just built, before anything is published. It runs on pull requests too, so a
+      # Dependabot base-image update is scanned before it is merged. Syft lists everything in the image once (the
+      # SBOM); Grype scans that list, so the SBOM signed below is exactly what was scanned. Both are pinned binaries
+      # checked against Anchore's published SHA-256 (.github/scripts/); no third-party scanning action is used.
+      - name: Install Syft and Grype (pinned, checksum verified)
+        run: |
+          .github/scripts/install-syft.sh
+          .github/scripts/install-grype.sh
+      # Grype and Syft also read config files from the checkout (.grype.*, .grype/config.*, .syft.*, any format), where
+      # an `ignore:` or `exclude:` rule could quietly hide findings or packages. Pointing Grype at the reviewed
+      # .github/grype-accepted.yaml (only `ignore:` rules, each with a reason and an expiry) and Syft at an empty file
+      # means no other repo file is read; the GRYPE_DB_* settings above still apply. (Not /dev/null: that also drops
+      # those settings.)
+      - name: Use only the reviewed Grype settings, and no Syft config
+        run: |
+          : > "$RUNNER_TEMP/empty.yaml"
+          { echo "GRYPE_CONFIG=$GITHUB_WORKSPACE/.github/grype-accepted.yaml"; echo "SYFT_CONFIG=$RUNNER_TEMP/empty.yaml"; } >> "$GITHUB_ENV"
+      - name: Check the accepted findings haven't expired
+        run: sh .github/scripts/check-accepted.sh
+      - name: List everything in the image (SBOM)
+        env:
+          IMAGE: ghcr.io/tjwhitelock/dev-base:1-${{ steps.date.outputs.tag }}
+        run: |
+          set -euo pipefail
+          syft "docker:$IMAGE" -o syft-json=sbom.syft.json -o cyclonedx-json=sbom.cdx.json
+          # GitHub refuses an SBOM attestation over 16 MB; say so here, on pull requests too, not at publish time.
+          size=$(stat -c %s sbom.cdx.json)
+          [ "$size" -le 16000000 ] || { echo "The SBOM is $size bytes, over GitHub's 16 MB attestation limit." >&2; exit 1; }
+      - name: Download the vulnerability database
+        run: |
+          grype db update
+          grype db status
+      # Fails on any high or critical vulnerability that has a fix available (exit code 2). Ones with no fix yet are
+      # left out: nothing can be done about them until the fix ships, and the daily rescan will see it when it does.
+      - name: Scan for fixable high and critical vulnerabilities
+        id: scan
+        run: grype sbom:sbom.syft.json --only-fixed --fail-on high -o table -o sarif=grype.sarif
+      # Runs even when the scan failed, so the findings appear under Security > Code scanning. The steps after it
+      # still don't run: a failed step fails the job. Its own category keeps it apart from the daily rescan of the
+      # published image: uploads with the same category replace each other.
+      - name: Upload the scan to code scanning
+        if: ${{ !cancelled() && hashFiles('grype.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: grype.sarif
+          category: grype-dev-base-build
+
+      # Publish only from main (push, the weekly build or the button), and only if the scan passed: first the dated
+      # tag, then the signed provenance and the signed SBOM for exactly that image, and only then move tag "1" to it.
+      # Anyone can check an image came from this workflow:
       # `gh attestation verify oci://ghcr.io/tjwhitelock/dev-base:1 --repo TJWhitelock/dev-base`.
       - name: Publish the tested image under its dated tag
         id: publish
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: steps.scan.outcome == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
           TAG: 1-${{ steps.date.outputs.tag }}
         run: |
@@ -93,6 +159,16 @@ jobs:
         with:
           subject-name: ghcr.io/tjwhitelock/dev-base
           subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      # actions/attest is the action actions/attest-sbom now wraps (attest-sbom v4 is deprecated and prints a warning).
+      - name: Sign the image's SBOM
+        if: steps.publish.outcome == 'success'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ghcr.io/tjwhitelock/dev-base
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          sbom-path: sbom.cdx.json
           push-to-registry: true
           create-storage-record: false
       - name: Move tag "1" to the signed image
