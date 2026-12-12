@@ -30,9 +30,27 @@ Run `verify-sandbox` inside any container built from this image to check every p
 
 1. **Build** the image from scratch (no cache, so weekly builds pick up security patches)
 2. **Test** it: start the container and run `verify-sandbox --strict`, which fails the build if any protection is off
-3. **Publish** to `ghcr.io/tjwhitelock/dev-base`, only if the test passed, and only from `main`
+3. **Scan** it for known vulnerabilities (see below), which fails the build on any fixable high or critical one
+4. **Publish** to `ghcr.io/tjwhitelock/dev-base`, only if the test and the scan passed, and only from `main`, with a signed provenance and a signed SBOM (the list of everything in the image)
 
-Pull requests (including Dependabot's) are built and tested but never published, so every change is proven before it's merged.
+Pull requests (including Dependabot's) are built, tested and scanned but never published, so every change is proven before it's merged.
+
+Anyone can check an image came from this workflow, and read its signed SBOM:
+
+```
+gh attestation verify oci://ghcr.io/tjwhitelock/dev-base:1 --repo TJWhitelock/dev-base
+gh attestation verify oci://ghcr.io/tjwhitelock/dev-base:1 --repo TJWhitelock/dev-base --predicate-type https://cyclonedx.org/bom
+```
+
+## Vulnerability scanning
+
+- **Every build** (including pull requests): Syft lists everything in the new image and Grype checks that list against Anchore's vulnerability database, before anything is published.
+- **Every day** (`.github/workflows/rescan.yml`, 06:17 UTC): the published `dev-base:1` is checked to be a signed build from this repo, then scanned again, because new vulnerabilities are found in software that hasn't changed.
+- Both **fail on a high or critical vulnerability that has a fix available**. Ones with no fix yet don't fail anything: there is nothing to update to until the fix ships, and the daily rescan catches it when it does.
+- Findings appear under **Security > Code scanning**. A failed daily rescan also sends GitHub's failed-workflow email.
+- Grype and Syft are pinned releases installed by `.github/scripts/`, each checked against the SHA-256 Anchore publishes for it. No third-party scanning action is used.
+
+**When a scan fails:** open the failed run (or Security > Code scanning) to see which package is affected and the version that fixes it, then follow the dev-base vulnerability runbook, kept with the project's docs (not in this repo). In short, the fix arrives through a pull request: Dependabot's base-image update, a feature update, or a rebuild. Whatever fixes it, that pull request's own scan must pass before it is merged. A build whose scan fails publishes nothing, so `1` stays on the last image that passed.
 
 ## Versioning
 
@@ -52,11 +70,13 @@ Pull requests (including Dependabot's) are built and tested but never published,
 | `.devcontainer/devcontainer.json` | Image definition: tools, security settings, extensions |
 | `.devcontainer/Dockerfile` | Base layer (Ubuntu 24.04 dev container image) and image labels |
 | `.devcontainer/hardening/` | Local feature: installs `uv` with the cooldown, plus `verify-sandbox` |
-| `.github/workflows/build-image.yml` | Build, test and publish pipeline |
+| `.github/workflows/build-image.yml` | Build, test, scan and publish pipeline |
+| `.github/workflows/rescan.yml` | Daily vulnerability rescan of the published `dev-base:1` |
+| `.github/scripts/` | Pinned, checksum-verified installers for Grype and Syft |
 | `.github/dependabot.yml` | Weekly update PRs for features and Actions, with a 7-day cooldown |
 
 ## Making a change
 
 1. Edit on a branch and open a pull request
-2. Wait for the pipeline to go green (it builds and runs the strict self-check)
+2. Wait for the pipeline to go green (it builds, runs the strict self-check and scans for vulnerabilities)
 3. Merge. The pipeline publishes the new image under `1`.
