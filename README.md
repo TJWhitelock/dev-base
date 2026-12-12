@@ -49,6 +49,7 @@ gh attestation verify oci://ghcr.io/tjwhitelock/dev-base:1 --repo TJWhitelock/de
 - Both **fail on a high or critical vulnerability that has a fix available**. Ones with no fix yet don't fail anything: there is nothing to update to until the fix ships, and the daily rescan catches it when it does.
 - Findings appear under **Security > Code scanning**. A failed daily rescan also sends GitHub's failed-workflow email.
 - Grype and Syft are pinned releases installed by `.github/scripts/`, each checked against the SHA-256 Anchore publishes for it. No third-party scanning action is used.
+- **Accepted findings** live in `.github/grype-accepted.yaml`: only for a flagged package whose fix hasn't reached it yet (for example a library bundled inside npm), each matched to one package, version and location, with a reason. The whole file has an expiry date, at most three months ahead; after it the build fails until someone checks again.
 
 **When a scan fails:** open the failed run (or Security > Code scanning) to see which package is affected and the version that fixes it, then follow the dev-base vulnerability runbook, kept with the project's docs (not in this repo). In short, the fix arrives through a pull request: Dependabot's base-image update, a feature update, or a rebuild. Whatever fixes it, that pull request's own scan must pass before it is merged. A build whose scan fails publishes nothing, so `1` stays on the last image that passed.
 

@@ -62,12 +62,12 @@ jobs:
       - name: Install Grype (pinned, checksum verified)
         run: .github/scripts/install-grype.sh
       # Grype also reads config files from the checkout (.grype.*, .grype/config.*, any format), where an `ignore:`
-      # rule could quietly hide findings. Pointing it at an empty file means no repo file is read; the GRYPE_DB_*
-      # settings above still apply. (Not /dev/null: that also drops those settings.)
-      - name: Ignore any Grype config file in the repo
-        run: |
-          : > "$RUNNER_TEMP/empty.yaml"
-          echo "GRYPE_CONFIG=$RUNNER_TEMP/empty.yaml" >> "$GITHUB_ENV"
+      # rule could quietly hide findings. Pointing it at the reviewed .github/grype-accepted.yaml (only `ignore:` rules,
+      # each with a reason and an expiry) means no other repo file is read; the GRYPE_DB_* settings above still apply.
+      - name: Use only the reviewed Grype settings
+        run: echo "GRYPE_CONFIG=$GITHUB_WORKSPACE/.github/grype-accepted.yaml" >> "$GITHUB_ENV"
+      - name: Check the accepted findings haven't expired
+        run: sh .github/scripts/check-accepted.sh
       - name: Download the vulnerability database
         run: |
           grype db update

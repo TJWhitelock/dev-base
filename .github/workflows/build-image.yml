@@ -38,9 +38,9 @@ jobs:
       # over HTTPS), then the database archive it names, which Grype checks against the SHA-256 in that listing before
       # using it, and again by hash each time it opens it. The database itself is not signed, so HTTPS to Anchore is
       # the trust anchor (as it is for Grype's own download, which is also checked against a pinned SHA-256).
-      # These settings fix the server (and the step "Ignore any Grype or Syft config file" stops a file in the repo
-      # overriding them) and make the scan fail, rather than pass, when the database can't be checked for updates or
-      # is more than 5 days old.
+      # These settings fix the server (and the step "Use only the reviewed Grype settings" stops any other file in
+      # the repo overriding them) and make the scan fail, rather than pass, when the database can't be checked for
+      # updates or is more than 5 days old.
       GRYPE_DB_UPDATE_URL: https://grype.anchore.io/databases
       GRYPE_DB_AUTO_UPDATE: "true"
       GRYPE_DB_REQUIRE_UPDATE_CHECK: "true"
@@ -101,12 +101,16 @@ jobs:
           .github/scripts/install-syft.sh
           .github/scripts/install-grype.sh
       # Grype and Syft also read config files from the checkout (.grype.*, .grype/config.*, .syft.*, any format), where
-      # an `ignore:` or `exclude:` rule could quietly hide findings or packages. Pointing both at an empty file means no
-      # repo file is read; the GRYPE_DB_* settings above still apply. (Not /dev/null: that also drops those settings.)
-      - name: Ignore any Grype or Syft config file in the repo
+      # an `ignore:` or `exclude:` rule could quietly hide findings or packages. Pointing Grype at the reviewed
+      # .github/grype-accepted.yaml (only `ignore:` rules, each with a reason and an expiry) and Syft at an empty file
+      # means no other repo file is read; the GRYPE_DB_* settings above still apply. (Not /dev/null: that also drops
+      # those settings.)
+      - name: Use only the reviewed Grype settings, and no Syft config
         run: |
           : > "$RUNNER_TEMP/empty.yaml"
-          { echo "GRYPE_CONFIG=$RUNNER_TEMP/empty.yaml"; echo "SYFT_CONFIG=$RUNNER_TEMP/empty.yaml"; } >> "$GITHUB_ENV"
+          { echo "GRYPE_CONFIG=$GITHUB_WORKSPACE/.github/grype-accepted.yaml"; echo "SYFT_CONFIG=$RUNNER_TEMP/empty.yaml"; } >> "$GITHUB_ENV"
+      - name: Check the accepted findings haven't expired
+        run: sh .github/scripts/check-accepted.sh
       - name: List everything in the image (SBOM)
         env:
           IMAGE: ghcr.io/tjwhitelock/dev-base:1-${{ steps.date.outputs.tag }}
