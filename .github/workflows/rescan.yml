@@ -77,7 +77,18 @@ jobs:
       - name: Scan for fixable high and critical vulnerabilities
         env:
           IMAGE: ${{ steps.image.outputs.ref }}
-        run: grype "registry:$IMAGE" --only-fixed --fail-on high -o table -o sarif=grype.sarif
+        run: grype "registry:$IMAGE" --only-fixed --fail-on high -o table -o sarif=grype.sarif -o json=grype.json
+      # When the scan fails, say which file each fixable high or critical finding is in (the table above names only
+      # the package, so a Go library inside a bundled tool is hard to place). Reads Grype's own JSON report; nothing
+      # is downloaded and nothing about the finding changes.
+      - name: Show where each finding is
+        if: ${{ failure() && hashFiles('grype.json') != '' }}
+        run: >-
+          jq -r '.matches[]
+          | select(.vulnerability.severity == "High" or .vulnerability.severity == "Critical")
+          | select(.vulnerability.fix.state == "fixed")
+          | "\(.vulnerability.id)  \(.artifact.name) \(.artifact.version)  in \([.artifact.locations[]?.path] | join(", "))"'
+          grype.json
       # Runs even when the scan failed, so the findings appear under Security > Code scanning. Its own category: the
       # build scans a new, maybe unpublished image, and uploads with the same category would replace each other.
       - name: Upload the scan to code scanning
